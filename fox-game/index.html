@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>שועל המדבר</title>
+<meta name="claude:search" content="Hebrew endless runner game, in the style of the Chrome dino game. A desert fox runs across dunes at sunset; the player taps or presses space to jump and double jump over cacti, rocks and a falcon, and collects pomegranates. Three hearts, rising speed, and a trivia question that lets a player who lost keep going, best score, pause and sound buttons. Orange, pink and plum illustrated desert.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;700&family=Karantina:wght@700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;color-scheme:light;background:#f7a072;color:#43163a;font:17px/1.5 Assistant,Arial,sans-serif;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+header{position:fixed;inset:0 0 auto;padding:12px 16px;display:flex;align-items:center;gap:18px;pointer-events:none}
+header p{margin:0;font:700 34px/1 Karantina,Arial,sans-serif}
+header small{font:700 14px/1 Assistant,Arial,sans-serif;display:block}
+#hearts{display:flex;gap:4px;margin-inline-end:auto}
+#hearts svg{width:26px;fill:#d42a4c}
+#hearts svg.off{fill:#43163a44}
+button{font:700 18px Assistant,Arial,sans-serif;min-height:44px;border:0;border-radius:12px;cursor:pointer;color:#43163a;background:#ffe3c2;padding:0 14px;pointer-events:auto}
+button:focus-visible{outline:3px solid #43163a;outline-offset:3px}
+header div:last-child{display:flex;gap:8px}
+#panel{position:fixed;inset:0;display:grid;place-items:start center;padding:max(84px,13vh) 16px 0;text-align:center;pointer-events:none}
+#panel[hidden]{display:none}
+h1{font:700 clamp(60px,12vw,104px)/.9 Karantina,Arial,sans-serif;margin:0 0 10px}
+#msg{margin:0 auto 16px;max-width:34ch;font-size:18px}
+#go{font-size:21px;min-height:54px;padding:0 34px;background:#d42a4c;color:#fff}
+#quiz{position:fixed;inset:0;display:grid;place-items:center;padding:70px 16px 16px;overflow:auto}
+#quiz[hidden]{display:none}
+#quiz>div{width:min(560px,100%);background:#fff0dc;border-radius:22px;padding:22px;text-align:center}
+#quiz p{margin:0}
+#quiz h2{font:700 clamp(32px,6vw,44px)/1.05 Karantina,Arial,sans-serif;margin:6px 0 18px;text-wrap:balance}
+#answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#answers button{min-height:56px;background:#ffc98f;padding:8px;line-height:1.2}
+#answers .right{background:#2c5b4b;color:#fff}
+#answers .wrong{background:#d42a4c;color:#fff}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="משחק ריצה: לחיצה או מקש רווח כדי לקפוץ"></canvas>
+<header>
+  <p><small>ניקוד</small><span id="score">0</span></p>
+  <p><small>שיא</small><span id="best">0</span></p>
+  <div id="hearts" role="img" aria-label="3 לבבות"></div>
+  <div><button id="mute">השתקה</button><button id="pause">עצירה</button></div>
+</header>
+<section id="panel" aria-live="polite"><div>
+  <h1 id="title">שועל המדבר</h1>
+  <p id="msg">לוחצים על המסך או על מקש הרווח כדי לקפוץ. לחיצה נוספת באוויר נותנת קפיצה כפולה.</p>
+  <button id="go">יוצאים לדרך</button>
+</div></section>
+<section id="quiz" role="dialog" aria-labelledby="question" hidden><div>
+  <p>תשובה נכונה מחזירה אותך למשחק</p>
+  <h2 id="question"></h2>
+  <div id="answers"></div>
+</div></section>
+<script>
+{
+// ===== מאגר השאלות: [שאלה, התשובה הנכונה, ואחריה שלוש תשובות שגויות] =====
+// להוספת שאלה מוסיפים שורה. המשחק מערבב את סדר התשובות לבד.
+const QUESTIONS = [
+  ['מהי בירת צרפת?', 'פריז', 'רומא', 'מדריד', 'ברלין'],
+  ['מהי בירת יפן?', 'טוקיו', 'בייג׳ינג', 'סיאול', 'בנגקוק'],
+  ['מהי בירת אוסטרליה?', 'קנברה', 'סידני', 'מלבורן', 'פרת׳'],
+  ['מהו האוקיינוס הגדול בעולם?', 'השקט', 'האטלנטי', 'ההודי', 'הארקטי'],
+  ['באיזו יבשת נמצאת מצרים?', 'אפריקה', 'אירופה', 'אמריקה הדרומית', 'אוסטרליה'],
+  ['מהו ההר הגבוה בעולם מעל פני הים?', 'אוורסט', 'קילימנג׳רו', 'מון בלאן', 'חרמון'],
+  ['איזו עיר היא הדרומית ביותר בישראל?', 'אילת', 'באר שבע', 'דימונה', 'אשקלון'],
+  ['מהו המקום הנמוך ביותר על פני היבשה?', 'חוף ים המלח', 'חוף הכנרת', 'עמק החולה', 'מכתש רמון'],
+  ['איזה כוכב לכת הוא הקרוב ביותר לשמש?', 'כוכב חמה', 'נוגה', 'מאדים', 'צדק'],
+  ['מהו כוכב הלכת הגדול במערכת השמש?', 'צדק', 'שבתאי', 'כדור הארץ', 'נפטון'],
+  ['כמה רגליים יש לעכביש?', '8', '6', '10', '12'],
+  ['מהו בעל החיים הגדול בעולם?', 'לווייתן כחול', 'פיל אפריקאי', 'ג׳ירפה', 'כריש לווייתני'],
+  ['מהי חיית היבשה המהירה בעולם?', 'ברדלס', 'אריה', 'סוס', 'שועל'],
+  ['איזו ציפור לא יודעת לעוף?', 'פינגווין', 'דוכיפת', 'חסידה', 'נשר'],
+  ['איזה גז אנחנו חייבים לנשום כדי לחיות?', 'חמצן', 'הליום', 'מימן', 'ניאון'],
+  ['באיזו טמפרטורה רותחים מים בגובה פני הים?', '100 מעלות צלזיוס', '50 מעלות צלזיוס', '80 מעלות צלזיוס', '150 מעלות צלזיוס'],
+  ['איזה איבר מזרים את הדם בגוף?', 'הלב', 'הריאות', 'הכבד', 'הקיבה'],
+  ['כמה הם 7 כפול 8?', '56', '54', '48', '63'],
+  ['כמה הם 12 כפול 12?', '144', '124', '122', '154'],
+  ['כמה צלעות יש למשושה?', '6', '5', '7', '8'],
+  ['כמה דקות יש בשעה וחצי?', '90', '75', '100', '120'],
+  ['איזה צבע מקבלים מערבוב כחול וצהוב?', 'ירוק', 'סגול', 'כתום', 'חום'],
+  ['מי צייר את המונה ליזה?', 'לאונרדו דה וינצ׳י', 'וינסנט ואן גוך', 'פבלו פיקאסו', 'קלוד מונה'],
+  ['כמה שחקנים יש לקבוצת כדורגל על המגרש?', '11', '9', '10', '12']
+];
+// ===== הגדרות המשחק: אפשר לשנות את המספרים ולראות מה קורה =====
+const CONFIG = {
+  startSpeed: 300,   // מהירות בתחילת המשחק
+  maxSpeed: 580,     // המהירות הגבוהה ביותר
+  speedUp: 5,        // כמה המהירות עולה בכל שנייה
+  gravity: 2400,     // כוח המשיכה: מספר קטן = קפיצה צפה
+  jump: 820,         // עוצמת הקפיצה
+  hearts: 3,         // מספר הלבבות
+  fruitPoints: 10    // נקודות לכל רימון
+};
+// סוגי המכשולים: רוחב, גובה, וגובה מעל הקרקע
+const KINDS = {
+  cactus: {w:30, h:52, y:0},
+  tall:   {w:34, h:76, y:0},
+  rock:   {w:56, h:32, y:0},
+  falcon: {w:46, h:20, y:92}   // רצים מתחתיו, לא קופצים לתוכו
+};
+
+const $ = id => document.getElementById(id);
+const cv = $('game'), c = cv.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W = 800, H = 420, G = 320, scale = 1;   // גודל העולם, וקו הקרקע
+let unused = [];   // שאלות שעוד לא נשאלו
+let muted = false, best = 0, dust = [], last = 0;
+try { best = +localStorage.getItem('fox-best') || 0; muted = localStorage.getItem('fox-mute') === '1'; } catch {}
+
+const fresh = () => ({mode:'ready', x:0, t:0, y:0, vy:0, jumps:0, speed:CONFIG.startSpeed,
+  hearts:CONFIG.hearts, safe:0, fruit:0, things:[], next:700});
+let s = fresh();
+const score = () => Math.floor(s.x / 50) + s.fruit * CONFIG.fruitPoints;
+const foxX = () => W * .17;
+
+// ===== צלילים =====
+let audio;
+function beep(from, to, len, type = 'triangle') {
+  if (muted) return;
+  try {
+    audio ??= new AudioContext();
+    audio.resume().catch(() => {});
+    const o = audio.createOscillator(), g = audio.createGain(), n = audio.currentTime;
+    o.type = type; o.frequency.setValueAtTime(from, n); o.frequency.exponentialRampToValueAtTime(to, n + len);
+    g.gain.setValueAtTime(.12, n); g.gain.exponentialRampToValueAtTime(.001, n + len);
+    o.connect(g).connect(audio.destination); o.start(n); o.stop(n + len);
+  } catch {}
+}
+
+// ===== פעולות השחקן =====
+function show(title, msg, go) { $('title').textContent = title; $('msg').textContent = msg; $('go').textContent = go; $('panel').hidden = false; }
+function start() {
+  if (s.mode !== 'paused') s = fresh();
+  s.mode = 'run'; $('panel').hidden = true; dust = []; cv.focus(); hud();
+}
+function pause() {
+  if (s.mode !== 'run') return;
+  s.mode = 'paused'; show('הפסקה', 'השועל מחכה לך.', 'ממשיכים');
+}
+function jump() {
+  if (s.mode !== 'run' || s.jumps >= 2) return;
+  s.vy = CONFIG.jump * (s.jumps ? .85 : 1); s.jumps++;
+  beep(s.jumps > 1 ? 480 : 320, s.jumps > 1 ? 900 : 640, .14); puff(6, '#ffd9a8');
+}
+function release() { if (s.vy > 380) s.vy = 380; }   // לחיצה קצרה = קפיצה נמוכה
+function puff(n, color) {
+  if (!calm) for (let i = 0; i < n; i++) dust.push({x:foxX() + 10, y:s.y + 4, vx:-60 - Math.random() * 160, vy:Math.random() * 160, life:.5, color});
+}
+
+// ===== יצירת מכשולים ורימונים =====
+function spawn() {
+  const names = s.t < 10 ? ['cactus','rock'] : s.t < 22 ? ['cactus','rock','tall'] : ['cactus','rock','tall','falcon'];
+  const kind = names[Math.floor(Math.random() * names.length)], k = KINDS[kind];
+  const x = s.x + W + 80;
+  s.things.push({kind, x, ...k});
+  // רימונים: קשת מעל מכשול, או שורה על הקרקע מתחת לבז
+  for (let i = -1; i <= 1; i++) if (Math.random() < .8)
+    s.things.push({kind:'fruit', x:x + k.w / 2 - 11 + i * 62, w:22, h:22, y:kind === 'falcon' ? 18 : 122 - Math.abs(i) * 26});
+  s.next = s.x + s.speed * (1.2 + Math.random() * .8);
+}
+
+// ===== צעד אחד של המשחק =====
+function step(dt) {
+  s.t += dt; s.speed = Math.min(CONFIG.maxSpeed, s.speed + CONFIG.speedUp * dt);
+  s.x += s.speed * dt; s.safe = Math.max(0, s.safe - dt);
+  if (s.y > 0 || s.vy > 0) {
+    s.vy -= CONFIG.gravity * dt; s.y += s.vy * dt;
+    if (s.y <= 0) { s.y = s.vy = s.jumps = 0; puff(5, '#ffd9a8'); }
+  }
+  if (s.x > s.next) spawn();
+  const fx = s.x + foxX();
+  for (const o of s.things) {
+    const m = o.kind === 'fruit' ? -8 : 7;   // סלחנות: מכשול קטן יותר, רימון גדול יותר
+    if (fx + 58 < o.x + m || fx + 8 > o.x + o.w - m || s.y + 40 < o.y + m || s.y > o.y + o.h - m) continue;
+    if (o.kind === 'fruit') { o.gone = true; s.fruit++; beep(700, 1250, .12, 'sine'); puff(5, '#d42a4c'); }
+    else if (!s.safe) {
+      s.hearts--; s.safe = 1.6; beep(220, 70, .3, 'sawtooth'); puff(12, '#fff');
+      if (!s.hearts) return ask();
+    }
+  }
+  s.things = s.things.filter(o => !o.gone && o.x > s.x - 120);
+}
+// ===== שאלה אחרי פסילה =====
+const mix = a => a.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
+function ask() {
+  s.mode = 'quiz'; hud();
+  if (!unused.length) unused = mix(QUESTIONS.map((_, i) => i));   // בלי חזרות עד שהמאגר נגמר
+  s.q = unused.pop(); showQuestion();
+}
+function showQuestion() {
+  const [question, right, ...wrong] = QUESTIONS[s.q] ?? QUESTIONS[0], opened = performance.now();
+  $('question').textContent = question;
+  $('answers').replaceChildren(...mix([right, ...wrong]).map(text => {
+    const b = document.createElement('button'); b.textContent = text;
+    b.onclick = () => {
+      if (performance.now() - opened < 500) return;   // מתעלמים מלחיצת קפיצה שנשארה מהמשחק
+      for (const x of $('answers').children) { x.disabled = true; if (x.textContent === right) x.className = 'right'; }
+      const ok = text === right; if (!ok) b.className = 'wrong';
+      ok ? beep(520, 1040, .3, 'sine') : beep(260, 110, .4, 'sawtooth');
+      setTimeout(() => { $('quiz').hidden = true; ok ? revive() : over(right); }, ok ? 800 : 1500);
+    };
+    return b;
+  }));
+  $('quiz').hidden = false;
+}
+function revive() {
+  s.hearts = 1; s.safe = 2; s.things = []; s.y = s.vy = s.jumps = 0; s.next = s.x + 200;
+  s.mode = 'paused'; hud(); draw();
+  show('תשובה נכונה!', 'קיבלת לב אחד, והריצה ממשיכה מאותה נקודה.', 'ממשיכים');
+}
+function over(right) {
+  s.mode = 'over';
+  const n = score(), record = n > best;
+  if (record) { best = n; try { localStorage.setItem('fox-best', best); } catch {} }
+  hud();
+  show(record ? 'שיא חדש!' : 'נגמר הסיבוב', `התשובה הנכונה: ${right}. צברת ${n} נקודות ואספת ${s.fruit} רימונים.`, 'עוד סיבוב');
+}
+let shown = '';
+function hud() {
+  const key = [score(), best, s.hearts].join(); if (key === shown) return; shown = key;
+  $('score').textContent = score(); $('best').textContent = best;
+  $('hearts').setAttribute('aria-label', s.hearts + ' לבבות');
+  $('hearts').innerHTML = Array.from({length:CONFIG.hearts}, (_, i) =>
+    `<svg viewBox="0 0 24 22" class="${i < s.hearts ? '' : 'off'}"><path d="M12 21C5 15 1 11 1 6.500A5.500 5.500 0 0 1 12 4a5.500 5.500 0 0 1 11 2.500C23 11 19 15 12 21z"/></svg>`).join('');
+}
+
+// ===== ציור =====
+const shape = (color, d) => { c.fillStyle = color; c.fill(new Path2D(d)); };
+const oval = (color, x, y, rx, ry = rx, a = 0) => { c.fillStyle = color; c.beginPath(); c.ellipse(x, y, rx, ry, a, 0, 7); c.fill(); };
+function at(x, y, f) { c.save(); c.translate(x, y); f(); c.restore(); }
+function hills(color, base, size, move, freq) {
+  c.fillStyle = color; c.beginPath(); c.moveTo(0, H);
+  for (let x = 0; x <= W + 10; x += 10) {
+    const u = (x + s.x * move) * freq;
+    c.lineTo(x, base - size * (.5 + .35 * Math.sin(u) + .15 * Math.sin(u * 2.3 + 1)));
+  }
+  c.lineTo(W, H); c.fill();
+}
+function palm(x, y, k) {
+  at(x, y, () => { c.scale(k, k);
+    c.strokeStyle = '#8a2f55'; c.lineCap = 'round'; c.lineWidth = 7; c.beginPath(); c.moveTo(0, 6); c.quadraticCurveTo(4, -50, 16, -92); c.stroke();
+    for (const [a, l] of [[-2.9,44],[-2.3,42],[-1.6,34],[-.8,42],[-.2,44],[.4,34],[2.7,34]])
+      at(16, -92, () => { c.rotate(a); shape('#8a2f55', `M0 0Q${l / 2} -15 ${l} 7Q${l / 2} 0 0 0z`); });
+  });
+}
+function cactus(w, h) {
+  c.lineCap = c.lineJoin = 'round';
+  for (const [color, lw, d] of [['#2c5b4b', 13, 0], ['#4b8a62', 5, -3]]) {
+    c.strokeStyle = color; c.lineWidth = lw; c.beginPath();
+    c.moveTo(w / 2 + d, 0); c.lineTo(w / 2 + d, -h + 7); c.stroke();
+    c.lineWidth = lw * .65; c.beginPath();
+    c.moveTo(w / 2, -h * .32); c.lineTo(3, -h * .38); c.lineTo(3, -h * .66);
+    c.moveTo(w / 2, -h * .45); c.lineTo(w - 3, -h * .5); c.lineTo(w - 3, -h * .76); c.stroke();
+  }
+  oval('#ff6f91', w / 2, -h + 1, 6, 4);
+}
+function thing(o) {
+  at(o.x - s.x, G - o.y, () => {
+    if (o.y < 30 || o.kind !== 'fruit') oval('#43163a33', o.w / 2 + 8, o.y + 3, o.w * .6, 5);
+    if (o.kind === 'cactus' || o.kind === 'tall') cactus(o.w, o.h);
+    if (o.kind === 'rock') { shape('#7a3350', 'M0 2Q3 -20 18 -29Q32 -37 43 -25Q55 -14 56 2z'); shape('#b0566a', 'M3 0Q6 -18 19 -27Q29 -33 36 -26Q22 -20 20 0z'); }
+    if (o.kind === 'fruit') { const b = calm ? 0 : Math.sin(s.t * 5 + o.x) * 3;
+      at(11, -11 + b, () => { shape('#a8173a', 'M-5 -8L-6 -16L-1 -12L1 -16L3 -12L7 -15L5 -8z'); oval('#d42a4c', 0, 0, 11); oval('#ff8a94', -4, -4, 3.500, 2.500, -.7); }); }
+    if (o.kind === 'falcon') { const f = Math.sin(s.t * 14) * 16;
+      shape('#6b2447', `M20 -12Q30 ${-22 - f} 44 ${-20 - f}Q38 -10 30 -6z`);
+      shape('#43163a', 'M0 -11Q6 -20 18 -16L38 -11L50 -14L46 -4L30 -4Q12 0 4 -8z');
+      shape('#ffb12e', 'M1 -13L-7 -8L4 -8z'); oval('#fff', 9, -13, 2);
+      shape('#8a2f55', `M16 -10Q26 ${-18 - f} 38 ${-26 - f}Q36 -8 28 -6z`); }
+  });
+}
+function fox() {
+  if (s.safe && s.mode === 'run' && Math.floor(s.safe * 12) % 2) return;
+  oval('#43163a40', foxX() + 34, G + 4, Math.max(12, 34 - s.y * .12), 5);
+  const air = s.y > 0, r = s.mode === 'ready' ? 0 : s.x / 24;
+  at(foxX() + 32, G - s.y - 22, () => {
+    c.rotate(air ? Math.max(-.35, Math.min(.35, -s.vy / 2200)) : 0);
+    if (!air) c.translate(0, Math.sin(r * 2) * 1.500);
+    const leg = (x, ph, color) => at(x, 6, () => { c.rotate(air ? (x > 0 ? -.9 : .9) : Math.sin(r + ph) * .8); shape(color, 'M-4 0L4 0L3 15L6 18L-3 18z'); });
+    leg(-13, 2, '#8f3216'); leg(14, 5, '#8f3216');
+    at(-18, -2, () => { c.rotate(Math.sin(r) * .12); shape('#e8641f', 'M4 4Q-14 12 -30 -2Q-38 -12 -33 -22Q-24 -8 4 -8z'); shape('#fff0dc', 'M-23 3Q-38 -6 -33 -22Q-29 -14 -22 -10z'); });
+    shape('#e8641f', 'M-23 -2Q-20 -13 -4 -11L14 -14Q25 -8 21 5Q14 12 -8 10Q-22 10 -23 -2z');
+    shape('#fff0dc', 'M-14 9Q4 5 21 2Q18 12 6 11z');
+    leg(-17, 0, '#c94c12'); leg(17, 3.100, '#c94c12');
+    shape('#8f3216', 'M19 -24L25 -46L32 -26z');                       // אוזן אחורית
+    shape('#e8641f', 'M9 -16Q10 -29 23 -29Q34 -28 38 -17L48 -12Q46 -5 33 -5Q14 -2 9 -16z');
+    shape('#fff0dc', 'M22 -5Q30 -14 48 -12Q46 -5 33 -5z');
+    shape('#e8641f', 'M9 -20L10 -48L25 -28z'); shape('#ffb59a', 'M12 -26L13 -40L20 -29z');
+    oval('#43163a', 47, -12, 3); oval('#43163a', 30, -18, 2.600, 3.200); oval('#fff', 31, -19, 1);
+  });
+}
+function draw() {
+  c.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+  const sky = c.createLinearGradient(0, 0, 0, G);
+  sky.addColorStop(0, '#f58f6c'); sky.addColorStop(.6, '#ffc08a'); sky.addColorStop(1, '#ffe0a6');
+  c.fillStyle = sky; c.fillRect(0, 0, W, H);
+  const sx = W * .7, sr = Math.min(W, H) * .2;
+  oval('#fff2c433', sx, G - 105, sr * 1.350); oval('#fff2c4', sx, G - 105, sr);
+  hills('#f2908a', G - 25, 105, .04, .009);
+  hills('#d9647e', G - 12, 72, .1, .012);
+  for (let i = Math.floor(s.x * .25 / 330) - 1; i * 330 - s.x * .25 < W + 80; i++)
+    palm(i * 330 + (i * 97 % 120) - s.x * .25, G + 2, .8 + Math.abs(i % 3) * .16);
+  hills('#b8486b', G + 8, 34, .25, .014);
+  c.fillStyle = '#f3b56f'; c.fillRect(0, G - 3, W, H);
+  c.fillStyle = '#ffd894'; c.fillRect(0, G - 3, W, 5);
+  // גלי חול בקדמת התמונה
+  c.lineCap = 'round'; c.strokeStyle = '#dc9257'; c.lineWidth = 4;
+  for (let i = Math.floor(s.x / 110); i * 110 - s.x < W + 90; i++) {
+    const x = i * 110 - s.x + i * 37 % 60, y = G + 24 + (i * 53 % 7) / 7 * Math.max(10, H - G - 60);
+    c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 22, y - 8, x + 48, y); c.stroke();
+  }
+  s.things.forEach(thing); fox();
+  for (const d of dust) { c.globalAlpha = d.life * 2; oval(d.color, d.x, G - d.y, 4); }
+  c.globalAlpha = 1;
+  if (H - G > 110) { hills('#8a2f55', H - 4, 60, 1.300, .011); }
+}
+function resize() {
+  const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 2);
+  scale = Math.min(h / 420, w / 540); W = w / scale; H = h / scale; G = H * .76;
+  cv.width = w * d; cv.height = h * d; draw();
+}
+function frame(now) {
+  let dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
+  if (s.mode === 'run') {
+    for (; dt > 0 && s.mode === 'run'; dt -= 1 / 120) step(Math.min(dt, 1 / 120));
+    for (const p of dust) { p.x += p.vx / 60; p.y += p.vy / 60; p.vy -= 6; p.life -= 1 / 60; }
+    dust = dust.filter(p => p.life > 0); hud(); draw();
+  }
+  requestAnimationFrame(frame);
+}
+
+// ===== מקשים, מגע וכפתורים =====
+addEventListener('keydown', e => {
+  if (e.code === 'KeyP' || e.code === 'Escape') return s.mode === 'paused' ? start() : pause();
+  if (!['Space','ArrowUp','KeyW'].includes(e.code) || e.target.tagName === 'BUTTON') return;
+  e.preventDefault(); if (e.repeat) return;
+  s.mode === 'run' ? jump() : (s.mode === 'ready' || s.mode === 'paused') && start();
+});
+addEventListener('keyup', e => { if (['Space','ArrowUp','KeyW'].includes(e.code)) release(); });
+cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.focus(); s.mode === 'run' ? jump() : s.mode === 'ready' && start(); });
+addEventListener('pointerup', release);
+$('go').onclick = start;
+$('pause').onclick = () => s.mode === 'paused' ? start() : pause();
+const label = () => $('mute').textContent = muted ? 'הפעלת צליל' : 'השתקה';
+$('mute').onclick = () => { muted = !muted; label(); try { localStorage.setItem('fox-mute', muted ? '1' : '0'); } catch {} cv.focus(); };
+addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => document.hidden && pause());
+addEventListener('resize', resize);
+
+// שמירת מצב המשחק כשהדף מתעדכן לגרסה חדשה
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({s}));
+function boot(data) {
+  if (data?.s?.mode === 'run' || data?.s?.mode === 'paused') { s = {...fresh(), ...data.s, mode:'run'}; pause(); }
+  if (data?.s?.mode === 'quiz') { s = {...fresh(), ...data.s}; showQuestion(); }
+  label(); hud(); resize(); requestAnimationFrame(frame);
+}
+hot?.ready ? hot.ready(boot) : boot(hot?.data);
+}
+</script>
+</body>
+</html>
