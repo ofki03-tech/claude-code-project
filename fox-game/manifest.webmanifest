@@ -1,0 +1,18 @@
+{
+  "name": "שועל המדבר",
+  "short_name": "שועל המדבר",
+  "description": "משחק ריצה וקפיצות במדבר, עם שאלות ידע כללי",
+  "lang": "he",
+  "dir": "rtl",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7a072",
+  "theme_color": "#f58f6c",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
