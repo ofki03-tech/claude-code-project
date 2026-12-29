@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>שועל המדבר</title>
 <meta name="claude:search" content="Hebrew endless runner game, in the style of the Chrome dino game. A desert fox runs across dunes at sunset; the player taps or presses space to jump and double jump over cacti, rocks and a falcon, and collects pomegranates. Three hearts, rising speed, and a trivia question that lets a player who lost keep going, best score, pause and sound buttons. Orange, pink and plum illustrated desert.">
+<meta name="theme-color" content="#f58f6c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="שועל המדבר">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;700&family=Karantina:wght@700&display=swap">
 <style>
 *{box-sizing:border-box;min-width:0}
@@ -348,6 +354,9 @@ $('mute').onclick = () => { muted = !muted; label(); try { localStorage.setItem(
 addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => document.hidden && pause());
 addEventListener('resize', resize);
+
+// התקנה על מסך הבית: שומר את המשחק בטלפון כדי שיעבוד בלי אינטרנט
+if (location.protocol.startsWith('http') && window === window.top) navigator.serviceWorker?.register('sw.js').catch(() => {});
 
 // שמירת מצב המשחק כשהדף מתעדכן לגרסה חדשה
 const hot = window.claude?.hot;
