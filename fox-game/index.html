@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>שועל המדבר</title>
-<meta name="claude:search" content="Hebrew endless runner game, in the style of the Chrome dino game. A desert fox runs across dunes at sunset; the player taps or presses space to jump and double jump over cacti, rocks and a falcon, and collects pomegranates. Three hearts, rising speed, and a trivia question that lets a player who lost keep going, best score, pause and sound buttons. Orange, pink and plum illustrated desert.">
+<meta name="claude:search" content="Hebrew endless runner game, in the style of the Chrome dino game. A desert fox runs across dunes at sunset; the player taps or presses space to jump and double jump over cacti, rocks and a falcon, and collects pomegranates. Three hearts, rising speed, and a trivia question that lets a player who lost keep going, best score, pause and sound buttons, and an optional Google sign-in screen with a guest option. Orange, pink and plum illustrated desert.">
 <meta name="theme-color" content="#f58f6c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="שועל המדבר">
@@ -31,6 +31,12 @@ header div:last-child{display:flex;gap:8px}
 h1{font:700 clamp(60px,12vw,104px)/.9 Karantina,Arial,sans-serif;margin:0 0 10px}
 #msg{margin:0 auto 16px;max-width:34ch;font-size:18px}
 #go{font-size:21px;min-height:54px;padding:0 34px;background:#d42a4c;color:#fff}
+[hidden]{display:none!important}
+#panel button{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 12px}
+#google,#guest{min-height:54px;width:270px}
+#google{background:#fff;color:#1f1f1f}
+#google svg{width:22px;flex:none}
+#switch{background:none;text-decoration:underline;font-size:16px}
 #quiz{position:fixed;inset:0;display:grid;place-items:center;padding:70px 16px 16px;overflow:auto}
 #quiz[hidden]{display:none}
 #quiz>div{width:min(560px,100%);background:#fff0dc;border-radius:22px;padding:22px;text-align:center}
@@ -54,6 +60,9 @@ h1{font:700 clamp(60px,12vw,104px)/.9 Karantina,Arial,sans-serif;margin:0 0 10px
   <h1 id="title">שועל המדבר</h1>
   <p id="msg">לוחצים על המסך או על מקש הרווח כדי לקפוץ. לחיצה נוספת באוויר נותנת קפיצה כפולה.</p>
   <button id="go">יוצאים לדרך</button>
+  <button id="google" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.500c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z"/><path fill="#4285F4" d="M46.980 24.550c0-1.570-.15-3.090-.38-4.550H24v9.020h12.940c-.58 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#FBBC05" d="M10.530 28.590c-.48-1.450-.76-2.990-.76-4.590s.27-3.140.76-4.590l-7.980-6.190C.92 16.460 0 20.120 0 24c0 3.880.92 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34A853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>כניסה עם Google</button>
+  <button id="guest" hidden>משחקים כאורחים</button>
+  <button id="switch" hidden>החלפת שחקן</button>
 </div></section>
 <section id="quiz" role="dialog" aria-labelledby="question" hidden><div>
   <p>תשובה נכונה מחזירה אותך למשחק</p>
@@ -100,6 +109,8 @@ const CONFIG = {
   hearts: 3,         // מספר הלבבות
   fruitPoints: 10    // נקודות לכל רימון
 };
+// מזהה הכניסה עם Google. הוא ציבורי ואינו סוד. כשהוא ריק, אין מסך כניסה.
+const GOOGLE_CLIENT_ID = '765245325276-p5ldgfibj638l5302ap6oqdf4mqkcd04.apps.googleusercontent.com';
 // סוגי המכשולים: רוחב, גובה, וגובה מעל הקרקע
 const KINDS = {
   cactus: {w:30, h:52, y:0},
@@ -114,7 +125,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let W = 800, H = 420, G = 320, scale = 1;   // גודל העולם, וקו הקרקע
 let unused = [];   // שאלות שעוד לא נשאלו
 let muted = false, best = 0, dust = [], last = 0;
-try { best = +localStorage.getItem('fox-best') || 0; muted = localStorage.getItem('fox-mute') === '1'; } catch {}
+try { muted = localStorage.getItem('fox-mute') === '1'; } catch {}
 
 const fresh = () => ({mode:'ready', x:0, t:0, y:0, vy:0, jumps:0, speed:CONFIG.startSpeed,
   hearts:CONFIG.hearts, safe:0, fruit:0, things:[], next:700});
@@ -137,7 +148,56 @@ function beep(from, to, len, type = 'triangle') {
 }
 
 // ===== פעולות השחקן =====
-function show(title, msg, go) { $('title').textContent = title; $('msg').textContent = msg; $('go').textContent = go; $('panel').hidden = false; }
+function show(title, msg, go) { $('title').textContent = title; $('msg').textContent = msg; $('go').textContent = go; $('panel').hidden = false;
+  const login = s.mode === 'login';
+  $('google').hidden = $('guest').hidden = !login; $('go').hidden = login;
+  $('switch').hidden = !canSignIn || !['ready', 'over'].includes(s.mode);
+}
+
+// ===== שחקנים וכניסה עם Google =====
+// נשמרים רק במכשיר הזה: מזהה, שם פרטי ושיא. שום דבר לא נשלח לשרת של המשחק.
+const canSignIn = !!GOOGLE_CLIENT_ID && window === window.top && (location.protocol === 'https:' || location.hostname === 'localhost');
+let player = null;   // null = עוד לא נבחר, {} = אורח, {id, name} = שחקן מחובר
+const bestKey = () => player?.id ? 'fox-best-' + player.id : 'fox-best';
+function setPlayer(p) {
+  player = p;
+  try {
+    if (p) localStorage.setItem('fox-player', JSON.stringify(p)); else localStorage.removeItem('fox-player');
+    // בכניסה הראשונה השיא של האורח עובר לשחקן
+    if (p?.id && localStorage.getItem(bestKey()) === null && localStorage.getItem('fox-best') !== null) {
+      localStorage.setItem(bestKey(), localStorage.getItem('fox-best')); localStorage.removeItem('fox-best');
+    }
+    best = +localStorage.getItem(bestKey()) || 0;
+  } catch { best = 0; }
+}
+function welcome(note) {
+  s = fresh();
+  if (canSignIn && !player) { s.mode = 'login'; show('שועל המדבר', note || 'מי משחק? לכל שחקן נשמר שיא משלו.', ''); }
+  else show(player?.name ? `שלום, ${player.name}!` : 'שועל המדבר', 'לוחצים על המסך או על מקש הרווח כדי לקפוץ. לחיצה נוספת באוויר נותנת קפיצה כפולה.', 'יוצאים לדרך');
+  hud(); draw();
+}
+const homeUrl = () => location.origin + location.pathname.replace(/index\.html$/, '');
+function googleLogin() {
+  const code = crypto.randomUUID();
+  try { localStorage.setItem('fox-login', code); } catch { return welcome('הדפדפן חוסם שמירה, אז אפשר לשחק רק כאורחים.'); }
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID, redirect_uri: homeUrl(), response_type: 'id_token',
+    scope: 'openid profile', nonce: code, state: code, prompt: 'select_account'});
+}
+// בחזרה מ-Google: בודקים שהתשובה שייכת לבקשה שלנו. מחזיר הודעת שגיאה אם צריך.
+function finishLogin() {
+  const back = new URLSearchParams(location.hash.slice(1));
+  if (!canSignIn || !back.has('state')) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const code = localStorage.getItem('fox-login'); localStorage.removeItem('fox-login');
+    if (back.get('error') === 'access_denied') return 'הכניסה בוטלה. אפשר לנסות שוב או לשחק כאורחים.';
+    const body = back.get('id_token').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const user = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(body), x => x.charCodeAt(0))));
+    if (!code || back.get('state') !== code || user.nonce !== code || user.aud !== GOOGLE_CLIENT_ID || user.exp * 1000 < Date.now()) throw 0;
+    setPlayer({id:user.sub, name:user.given_name || user.name || 'שחקן'});
+  } catch { return 'הכניסה לא הצליחה. אפשר לנסות שוב או לשחק כאורחים.'; }
+}
 function start() {
   if (s.mode !== 'paused') s = fresh();
   s.mode = 'run'; $('panel').hidden = true; dust = []; cv.focus(); hud();
@@ -220,7 +280,7 @@ function revive() {
 function over(right) {
   s.mode = 'over';
   const n = score(), record = n > best;
-  if (record) { best = n; try { localStorage.setItem('fox-best', best); } catch {} }
+  if (record) { best = n; try { localStorage.setItem(bestKey(), best); } catch {} }
   hud();
   show(record ? 'שיא חדש!' : 'נגמר הסיבוב', `התשובה הנכונה: ${right}. צברת ${n} נקודות ואספת ${s.fruit} רימונים.`, 'עוד סיבוב');
 }
@@ -348,6 +408,9 @@ addEventListener('keyup', e => { if (['Space','ArrowUp','KeyW'].includes(e.code)
 cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.focus(); s.mode === 'run' ? jump() : s.mode === 'ready' && start(); });
 addEventListener('pointerup', release);
 $('go').onclick = start;
+$('google').onclick = googleLogin;
+$('guest').onclick = () => { setPlayer({}); welcome(); };
+$('switch').onclick = () => { setPlayer(null); welcome(); };
 $('pause').onclick = () => s.mode === 'paused' ? start() : pause();
 const label = () => $('mute').textContent = muted ? 'הפעלת צליל' : 'השתקה';
 $('mute').onclick = () => { muted = !muted; label(); try { localStorage.setItem('fox-mute', muted ? '1' : '0'); } catch {} cv.focus(); };
@@ -362,9 +425,12 @@ if (location.protocol.startsWith('http') && window === window.top) navigator.ser
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({s}));
 function boot(data) {
+  let saved = null; try { saved = JSON.parse(localStorage.getItem('fox-player')); } catch {}
+  setPlayer(saved?.id && !canSignIn ? null : saved);
+  const note = finishLogin();
   if (data?.s?.mode === 'run' || data?.s?.mode === 'paused') { s = {...fresh(), ...data.s, mode:'run'}; pause(); }
   if (data?.s?.mode === 'quiz') { s = {...fresh(), ...data.s}; showQuestion(); }
-  label(); hud(); resize(); requestAnimationFrame(frame);
+  label(); hud(); resize(); if (s.mode === 'ready') welcome(note); requestAnimationFrame(frame);
 }
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
 }
